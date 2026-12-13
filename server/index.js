@@ -108,6 +108,15 @@ export function createApp() {
     if (rd.status !== "ready") return res.status(503).json({ error: rd.error || "Daten werden geladen" });
     res.json(rd.motorways);
   }));
+  // Grünflächen im Ausschnitt: ?kinds=park,dog_park|nature&south=&west=&north=&east=
+  app.get("/api/green", wrap(async (req, res) => {
+    const rd = await loadRegionData();
+    if (rd.status !== "ready") return res.status(503).json({ error: rd.error || "Daten werden geladen" });
+    const kinds = String(req.query.kinds || "park,dog_park").split(",");
+    const b = ["south", "west", "north", "east"].map((k) => Number(req.query[k]));
+    const inView = b.every(Number.isFinite) ? (g) => g.bb[0] <= b[2] && g.bb[2] >= b[0] && g.bb[1] <= b[3] && g.bb[3] >= b[1] : () => true;
+    res.json(rd.green.filter((g) => kinds.includes(g.kind) && inView(g)).map(({ bb, ...g }) => g));
+  }));
   app.get("/api/transit/bus", wrap(async (req, res) => {
     const b = ["south", "west", "north", "east"].map((k) => Number(req.query[k]));
     if (b.some((x) => !Number.isFinite(x))) return res.status(400).json({ error: "bbox fehlt" });

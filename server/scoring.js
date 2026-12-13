@@ -118,6 +118,19 @@ export function scorePoint(lat, lon, opts = {}) {
   const transit = transitAt(lat, lon);
   parts.transit = transit.score;
 
+  // Grünflächen für den Hund: Park/Hundewiese in Laufweite + Feld/Wiese/Wald für lange Runden
+  let green = null;
+  if (idx.park_edge?.size || idx.nature_edge?.size) {
+    const park = idx.park_edge?.nearest(lat, lon, 4000);
+    const dog = idx.dog_park?.nearest(lat, lon, 6000);
+    const nature = idx.nature_edge?.nearest(lat, lon, 6000);
+    const parkScore = linear(park?.distance, 200, 1200);
+    parts.park = idx.dog_park?.size ? clamp01(0.75 * parkScore + 0.25 * linear(dog?.distance, 500, 3000)) : parkScore;
+    parts.nature = linear(nature?.distance, 300, 2000);
+    const fmt = (p) => (p ? { name: p.name || p.sub, type: p.sub, distance: p.distance } : null);
+    green = { park: fmt(park), dogPark: fmt(dog), nature: fmt(nature) };
+  }
+
   // Autobahn: Anbindung (nächste Auffahrt) und Lärm (Abstand zur Fahrbahn)
   let motorway = null;
   if (idx.motorway_access?.size) {
@@ -152,6 +165,7 @@ export function scorePoint(lat, lon, opts = {}) {
     doctorsWithin1km: docCount,
     transit,
     motorway,
+    green,
     commute: commute?.details || [],
     family: family?.details || [],
   };

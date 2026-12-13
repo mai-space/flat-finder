@@ -28,6 +28,8 @@ export const DEFAULT_STATE = {
     fuel: 1,
     motorway: 2, // Autobahn-Anbindung (nahe Auffahrt)
     motorwayNoise: 2, // Abstand zur Autobahn (Lärm)
+    park: 4, // Park / Hundewiese in Laufweite
+    nature: 4, // Felder, Wiesen, Wald für längere Hunderunden
   },
   places: [
     // { id, kind: "work"|"family"|"other", name, address, lat, lon, weight: 1-5, mode: "transit"|"car"|"bike" }

@@ -242,3 +242,57 @@ way["highway"="motorway"](${b});
 out geom(${b});`;
   return parseMotorways(await overpass(q));
 }
+
+// ---------- Grünflächen (für Hunde wichtig) ----------
+
+/** Ordnet eine Fläche ein: park | dog_park | nature (Feld/Wiese/Wald) – oder null. */
+export function classifyGreen(tags = {}) {
+  const l = tags.leisure, lu = tags.landuse, n = tags.natural;
+  if (l === "dog_park") return { kind: "dog_park", sub: "Hundewiese" };
+  if (l === "park" || l === "recreation_ground" || l === "village_green") return { kind: "park", sub: "Park" };
+  if (lu === "forest" || n === "wood") return { kind: "nature", sub: "Wald" };
+  if (lu === "farmland") return { kind: "nature", sub: "Feld" };
+  if (lu === "meadow" || lu === "grass" || n === "grassland") return { kind: "nature", sub: "Wiese" };
+  if (n === "heath" || n === "scrub") return { kind: "nature", sub: "Heide/Gebüsch" };
+  if (l === "nature_reserve") return { kind: "nature", sub: "Naturschutzgebiet" };
+  return null;
+}
+
+/** Overpass-Antwort (out geom) → Flächen mit Umriss-Linien. Hundewiesen als Punkt werden zu Mini-Flächen. */
+export function parseGreen(json) {
+  const out = [];
+  for (const el of json.elements || []) {
+    const c = classifyGreen(el.tags);
+    if (!c) continue;
+    let ways = [];
+    if (el.type === "way" && el.geometry) ways = [el.geometry.filter(Boolean).map((g) => [r5(g.lat), r5(g.lon)])];
+    else if (el.type === "relation")
+      ways = (el.members || []).filter((m) => m.type === "way" && m.geometry && m.role !== "inner").map((m) => m.geometry.filter(Boolean).map((g) => [r5(g.lat), r5(g.lon)]));
+    else if (el.type === "node" && el.lat != null) ways = [[[r5(el.lat), r5(el.lon)]]];
+    ways = ways.filter((w) => w.length >= 1);
+    if (!ways.length) continue;
+    out.push({ id: `${el.type[0]}${el.id}`, ...c, name: el.tags.name || null, ways });
+  }
+  return out;
+}
+
+/**
+ * Parks und Hundewiesen (auch kleine) sowie größere Felder, Wiesen und Wälder
+ * (Umfang > 1,5 km, damit Straßenbegleitgrün & Co. nicht zählen).
+ */
+export async function getGreenAreas(bbox) {
+  const b = bboxStr(bbox);
+  const q = `[out:json][timeout:300];
+(
+  way["leisure"~"^(park|recreation_ground|village_green)$"](${b})(if:length()>300);
+  relation["leisure"="park"](${b});
+  nwr["leisure"="dog_park"](${b});
+  way["landuse"~"^(meadow|farmland|forest|grass)$"](${b})(if:length()>1500);
+  way["natural"~"^(wood|grassland|heath|scrub)$"](${b})(if:length()>1500);
+  relation["type"="multipolygon"]["landuse"~"^(meadow|farmland|forest)$"](${b});
+  relation["type"="multipolygon"]["natural"~"^(wood|grassland|heath)$"](${b});
+  relation["leisure"="nature_reserve"](${b});
+);
+out geom(${b});`;
+  return parseGreen(await overpass(q));
+}

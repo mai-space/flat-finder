@@ -20,11 +20,12 @@ Vorgehen:
 2. Hole die bestbewerteten Gebiete (get_top_areas) und prüfe die vielversprechendsten genauer (inspect_location) – Fahrzeiten, ÖPNV-Linien, Supermärkte, Ärzte, Tierärzte.
 3. Suche passende Wohnungen (search_listings) – global und in der Nähe deiner Favoriten.
 4. Markiere 3–6 empfohlene Gebiete mit mark_recommendation (inkl. passender Wohnungs-IDs, falls vorhanden).
-5. Antworte am Ende auf Deutsch in Markdown: kurze Zusammenfassung, Ranking der Gebiete mit Begründung (Pendelzeit, ÖPNV- und Autobahn-Anbindung, Autobahnlärm, Versorgung, Preisniveau der Inserate), konkrete Wohnungen mit Warmmiete, und Kompromisse/Risiken.
+5. Antworte am Ende auf Deutsch in Markdown: kurze Zusammenfassung, Ranking der Gebiete mit Begründung (Pendelzeit, ÖPNV- und Autobahn-Anbindung, Autobahnlärm, Parks/Hundewiesen und Felder/Wald für den Hund, Versorgung, Preisniveau der Inserate), konkrete Wohnungen mit Warmmiete, und Kompromisse/Risiken.
 
 Wichtig:
 - Fahrzeiten sind Schätzungen auf Luftlinienbasis, Warmmieten teils geschätzt (Feld warmRentEstimated) – sag das, wo relevant.
 - Erfinde keine Daten. Wenn keine Wohnungen vorliegen, sag es und empfiehl trotzdem Gebiete.
+- - Der Nutzer hat einen Hund: Parks, Hundewiesen, Felder und Wald in Laufweite sowie ein Tierarzt in der Nähe sind wichtig.
 - Sei konkret und knapp.`;
 
 function json(x) {
@@ -55,7 +56,7 @@ export function buildTools(recommendations) {
     inputSchema: z.object({
       count: z.number().int().min(1).max(20).optional().describe("Anzahl Gebiete, Standard 10"),
       min_distance_m: z.number().min(500).max(10000).optional().describe("Mindestabstand zwischen Gebieten, Standard 2500"),
-      weights: z.record(z.string(), z.number().min(0).max(5)).optional().describe("Optionale Gewichts-Overrides, Schlüssel: commute, family, transit, station, supermarket, doctor, vet, pharmacy, fuel, motorway (Autobahn-Anbindung), motorwayNoise (Abstand zur Autobahn). Z.B. {commute: 5, vet: 0}"),
+      weights: z.record(z.string(), z.number().min(0).max(5)).optional().describe("Optionale Gewichts-Overrides, Schlüssel: commute, family, transit, station, supermarket, doctor, vet, pharmacy, fuel, motorway (Autobahn-Anbindung), motorwayNoise (Abstand zur Autobahn), park (Park/Hundewiese), nature (Felder/Wiesen/Wald). Z.B. {commute: 5, vet: 0}"),
     }),
     run: async ({ count = 10, min_distance_m = 2500, weights }) => {
       const grid = scoreGrid({ step: 1000, weights });
@@ -72,7 +73,7 @@ export function buildTools(recommendations) {
 
   const inspectLocation = betaZodTool({
     name: "inspect_location",
-    description: "Detailbewertung eines Punkts: Gesamtscore, Teil-Scores, geschätzte Fahrzeiten zu Arbeit/Familie, ÖPNV-Linien in der Nähe, nächste Autobahn-Auffahrt und Abstand zur Autobahn (Lärm), nächste Supermärkte/Ärzte/Tierärzte/Bahnhöfe/Tankstellen, Ortsname.",
+    description: "Detailbewertung eines Punkts: Gesamtscore, Teil-Scores, geschätzte Fahrzeiten zu Arbeit/Familie, ÖPNV-Linien in der Nähe, nächste Autobahn-Auffahrt und Abstand zur Autobahn (Lärm), nächster Park, Hundewiese und Feld/Wiese/Wald, nächste Supermärkte/Ärzte/Tierärzte/Bahnhöfe/Tankstellen, Ortsname.",
     inputSchema: z.object({ lat: z.number(), lon: z.number() }),
     run: async ({ lat, lon }) => {
       const s = scorePoint(lat, lon);

@@ -255,3 +255,35 @@ test("Autobahnen: Parsing, Anbindung, Lärm und Auto-Fahrzeit", async () => {
   const noMotorway = carMinutes(50.885, 6.665, 50.925, 6.925);
   assert.ok(noMotorway > viaA4 + 10, `ohne Autobahn: ${noMotorway} min`);
 });
+
+test("Grünflächen: Parks, Hundewiesen, Felder/Wald – Abstand zum Rand", async () => {
+  const { parseGreen, classifyGreen } = await import("../server/overpass.js");
+  assert.equal(classifyGreen({ landuse: "farmland" }).sub, "Feld");
+  assert.equal(classifyGreen({ natural: "wood" }).sub, "Wald");
+  assert.equal(classifyGreen({ leisure: "dog_park" }).kind, "dog_park");
+  assert.equal(classifyGreen({ landuse: "residential" }), null);
+  // großer Wald: 2 km breit. Zentrum weit weg, Rand nah – zählt muss der Rand.
+  const square = (s, w, n, e) => [{ lat: s, lon: w }, { lat: s, lon: e }, { lat: n, lon: e }, { lat: n, lon: w }, { lat: s, lon: w }];
+  const green = parseGreen({ elements: [
+    { type: "relation", id: 1, tags: { type: "multipolygon", landuse: "forest", name: "Königsforst" }, members: [
+      { type: "way", role: "outer", geometry: square(50.92, 7.10, 50.94, 7.13) },
+      { type: "way", role: "inner", geometry: square(50.925, 7.11, 50.93, 7.12) },
+    ] },
+    { type: "way", id: 2, tags: { leisure: "park", name: "Stadtgarten" }, geometry: square(50.940, 6.930, 50.942, 6.934) },
+    { type: "node", id: 3, lat: 50.9435, lon: 6.935, tags: { leisure: "dog_park", name: "Hundewiese" } },
+  ] });
+  assert.equal(green.length, 3);
+  assert.equal(green[0].ways.length, 1, "innere Ringe werden ignoriert");
+  setRegionData([], { lines: [], stops: [] }, [], green);
+
+  const nearPark = scorePoint(50.9425, 6.932); // ~55 m nördlich vom Stadtgarten
+  assert.equal(nearPark.green.park.name, "Stadtgarten");
+  assert.ok(nearPark.green.park.distance < 120);
+  assert.ok(nearPark.parts.park > 90, `park: ${nearPark.parts.park}`);
+  assert.ok(nearPark.parts.nature < 5, "Wald ist ~12 km entfernt");
+
+  const forestEdge = scorePoint(50.93, 7.097); // ~200 m westlich vom Waldrand
+  assert.equal(forestEdge.green.nature.type, "Wald");
+  assert.ok(forestEdge.green.nature.distance < 300, `Rand: ${forestEdge.green.nature.distance}`);
+  assert.equal(forestEdge.parts.nature, 100);
+});

@@ -29,6 +29,8 @@ const WEIGHT_LABELS = {
   fuel: "⛽ Tankstelle",
   motorway: "🛣️ Autobahn-Anbindung",
   motorwayNoise: "🔇 Abstand zur Autobahn (Lärm)",
+  park: "🌳 Park / Hundewiese",
+  nature: "🌾 Felder, Wiesen & Wald",
 };
 const PLACE_ICONS = { work: "💼", family: "👪", other: "📍" };
 const DEFAULT_POIS_ON = ["supermarket", "station", "doctor", "vet"];
@@ -40,11 +42,9 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
 }).addTo(map);
 const canvas = L.canvas({ padding: 0.3 });
-// Ebenen-Reihenfolge: Heatmap (350) < Autobahnen (380) < ÖPNV/POIs (overlayPane, 400)
-map.createPane("heat").style.zIndex = 350;
-map.createPane("roads").style.zIndex = 380;
-const heatCanvas = L.canvas({ padding: 0.3, pane: "heat" });
-const roadCanvas = L.canvas({ padding: 0.3, pane: "roads" });
+// Alles auf einem Canvas (sonst blockiert das obere Canvas die Tooltips der unteren).
+// Zeichenreihenfolge: Heatmap < Grünflächen < Autobahnen < ÖPNV/POIs – siehe restack().
+const heatCanvas = canvas, roadCanvas = canvas, greenCanvas = canvas;
 
 const layers = {
   region: L.layerGroup().addTo(map),
@@ -55,6 +55,9 @@ const layers = {
   listings: L.layerGroup().addTo(map),
   recs: L.layerGroup().addTo(map),
   motorways: L.layerGroup().addTo(map),
+  parks: L.layerGroup().addTo(map),
+  dogparks: L.layerGroup().addTo(map),
+  nature: L.layerGroup(),
 };
 let poiData = [];
 let railData = null;
@@ -106,6 +109,7 @@ async function waitForData() {
     setStatus(`OSM-Daten: ${m.data.pois.toLocaleString("de-DE")} Orte, ${m.data.lines} Linien · ${state.listingCount} Wohnungen`);
     loadRail();
     loadMotorways();
+    loadGreen();
     loadPois();
     loadListings();
   } else if (m.data.status === "error") {
@@ -152,9 +156,11 @@ function buildToggles() {
   });
   $("#heat-refresh").addEventListener("click", () => { $("#heat-toggle").checked = true; layers.heat.addTo(map); loadHeat(); });
   $("#listing-toggle").addEventListener("change", (e) => (e.target.checked ? layers.listings.addTo(map) : map.removeLayer(layers.listings)));
+  for (const [id, key] of [["park-toggle", "parks"], ["dogpark-toggle", "dogparks"], ["nature-toggle", "nature"]])
+    $("#" + id).addEventListener("change", (e) => { e.target.checked ? layers[key].addTo(map) : map.removeLayer(layers[key]); loadGreen(); });
   $("#motorway-toggle").addEventListener("change", (e) => (e.target.checked ? layers.motorways.addTo(map) : map.removeLayer(layers.motorways)));
   $("#region-toggle").addEventListener("change", (e) => (e.target.checked ? layers.region.addTo(map) : map.removeLayer(layers.region)));
-  map.on("moveend", () => { renderPois(); if (map.hasLayer(layers.transit.bus)) loadBus(); });
+  map.on("moveend", () => { renderPois(); loadGreen(); if (map.hasLayer(layers.transit.bus)) loadBus(); });
 }
 
 // ---------- ÖPNV ----------
@@ -202,12 +208,64 @@ async function loadMotorways() {
     for (const m of mws) {
       const tip = `🛣️ <b>${esc(m.ref)}</b>${m.name && m.name !== m.ref ? `<br>${esc(m.name)}` : ""}`;
       // weißer Rand + blaue Füllung wie auf Autobahnschildern
-      L.polyline(m.ways, { color: "#fff", weight: 7, opacity: 0.9, renderer: roadCanvas, pane: "roads", interactive: false }).addTo(layers.motorways);
-      L.polyline(m.ways, { color: "#2a6ebb", weight: 4, opacity: 0.95, renderer: roadCanvas, pane: "roads" }).bindTooltip(tip, { sticky: true }).addTo(layers.motorways);
+      L.polyline(m.ways, { color: "#fff", weight: 7, opacity: 0.9, renderer: roadCanvas, interactive: false }).addTo(layers.motorways);
+      L.polyline(m.ways, { color: "#2a6ebb", weight: 4, opacity: 0.95, renderer: roadCanvas }).bindTooltip(tip, { sticky: true }).addTo(layers.motorways);
     }
+    restack();
   } catch (e) {
     setStatus("Autobahnen: " + e.message, true);
   }
+}
+
+/** Ordnet Ebenen: jeder bringToBack()-Aufruf landet unter dem vorherigen → oben zuerst aufrufen. */
+function restack() {
+  // innerhalb einer Gruppe rückwärts, damit deren eigene Reihenfolge (z.B. Rand unter Linie) erhalten bleibt
+  const back = (g) => g.getLayers().reverse().forEach((l) => l.bringToBack && map.hasLayer(l) && l.bringToBack());
+  back(layers.motorways);
+  back(layers.dogparks); back(layers.parks); back(layers.nature);
+  back(layers.heat);
+}
+
+// Wird eine Ebene (wieder) eingeblendet, landet sie oben → Reihenfolge danach wiederherstellen
+let restackPending = null;
+map.on("layeradd", () => {
+  restackPending ||= setTimeout(() => { restackPending = null; restack(); }, 50);
+});
+
+// ---------- Grünflächen ----------
+const GREEN_STYLE = {
+  park: { color: "#2e8b3a", fillColor: "#3cb44b", fillOpacity: 0.35 },
+  dog_park: { color: "#8b6508", fillColor: "#b8860b", fillOpacity: 0.55 },
+  nature: { color: "#6b8e23", fillColor: "#9acd32", fillOpacity: 0.25 },
+};
+let greenTimer;
+function loadGreen() {
+  clearTimeout(greenTimer);
+  greenTimer = setTimeout(async () => {
+    if (meta.data?.status !== "ready") return;
+    const kinds = [];
+    if (map.hasLayer(layers.parks)) kinds.push("park");
+    if (map.hasLayer(layers.dogparks)) kinds.push("dog_park");
+    if (map.hasLayer(layers.nature) && map.getZoom() >= 12) kinds.push("nature");
+    for (const k of ["parks", "dogparks", "nature"]) layers[k].clearLayers();
+    if (!kinds.length || map.getZoom() < 11) return;
+    const b = map.getBounds().pad(0.2);
+    try {
+      const areas = await api("GET", `/api/green?kinds=${kinds}&south=${b.getSouth()}&west=${b.getWest()}&north=${b.getNorth()}&east=${b.getEast()}`);
+      for (const g of areas) {
+        const layer = g.kind === "park" ? layers.parks : g.kind === "dog_park" ? layers.dogparks : layers.nature;
+        const tip = `${g.kind === "dog_park" ? "🐕" : g.kind === "park" ? "🌳" : "🌾"} ${esc(g.name || g.sub)}${g.name ? ` <span class="meta">(${esc(g.sub)})</span>` : ""}`;
+        if (g.ways.length === 1 && g.ways[0].length === 1) {
+          L.circleMarker(g.ways[0][0], { radius: 7, ...GREEN_STYLE[g.kind], weight: 2, renderer: greenCanvas }).bindTooltip(tip).addTo(layer);
+        } else {
+          L.polygon(g.ways, { ...GREEN_STYLE[g.kind], weight: 1, renderer: greenCanvas }).bindTooltip(tip, { sticky: true }).addTo(layer);
+        }
+      }
+      restack();
+    } catch (e) {
+      setStatus("Grünflächen: " + e.message, true);
+    }
+  }, 400);
 }
 
 // ---------- POIs ----------
@@ -243,9 +301,10 @@ async function loadHeat() {
     layers.heat.clearLayers();
     for (const c of g.cells) {
       L.rectangle([[c.lat - g.dLat / 2, c.lon - g.dLon / 2], [c.lat + g.dLat / 2, c.lon + g.dLon / 2]], {
-        stroke: false, fillColor: scoreColor(c.score), fillOpacity: 0.45, renderer: heatCanvas, pane: "heat", interactive: false,
+        stroke: false, fillColor: scoreColor(c.score), fillOpacity: 0.45, renderer: heatCanvas, interactive: false,
       }).addTo(layers.heat);
     }
+    restack();
     renderTopAreas(g.top);
     setStatus(`${g.cells.length} Rasterzellen bewertet`);
   } catch (e) {
@@ -281,6 +340,7 @@ function scorePopupHtml(s, title = "Standort-Bewertung") {
   const trips = [...s.commute, ...s.family].map((c) => `<tr><td>→ ${esc(c.name)}</td><td>~${c.minutes} min (${{ transit: "ÖPNV", car: "Auto", bike: "Rad" }[c.mode]})</td></tr>`).join("");
   return `<div class="popup"><h4>${esc(title)}: <span class="badge" style="background:${scoreColor(s.score)};color:#000">${s.score}</span></h4>
     <table>${trips}${parts}</table>
+    ${s.green ? `<div class="meta">${[["🌳", s.green.park], ["🐕", s.green.dogPark], ["🌾", s.green.nature]].filter(([, g]) => g).map(([i, g]) => `${i} ${esc(g.name)}: ${g.distance} m`).join(" · ")}</div>` : ""}
     ${s.motorway ? `<div class="meta">🛣️ ${s.motorway.nearestAccess ? `Auffahrt ${esc(s.motorway.nearestAccess.name)}: ${(s.motorway.nearestAccess.distance / 1000).toFixed(1)} km` : "keine Auffahrt in der Nähe"}${s.motorway.nearestMotorway ? ` · ${esc(s.motorway.nearestMotorway.ref)} in ${s.motorway.nearestMotorway.distance} m` : ""}</div>` : ""}
     <div class="meta">ÖPNV: ${s.transit.railLines.slice(0, 12).map(esc).join(", ") || "keine Schiene im 800 m Umkreis"}${s.transit.busStops ? ` · ${s.transit.busStops} Bushalte` : ""}</div>
     <table>${near}</table><div class="meta">Fahrzeiten sind Schätzungen (Luftlinie).</div></div>`;
