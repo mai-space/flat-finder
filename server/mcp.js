@@ -84,13 +84,14 @@ export function createMcpServer() {
   }, tool(async (f) => (await api("PATCH", "/api/state", { filters: f })).filters));
 
   server.registerTool("set_weights", {
-    description: "Setzt Gewichtungen (0-5) der Standort-Kriterien: commute, family, transit, station, supermarket, doctor, vet, pharmacy, fuel.",
+    description: "Setzt Gewichtungen (0-5) der Standort-Kriterien: commute, family, transit, station, supermarket, doctor, vet, pharmacy, fuel, motorway (nahe Autobahn-Auffahrt), motorwayNoise (Abstand zur Autobahn wegen Lärm).",
     inputSchema: z.object({
       commute: z.number().min(0).max(5).optional(), family: z.number().min(0).max(5).optional(),
       transit: z.number().min(0).max(5).optional(), station: z.number().min(0).max(5).optional(),
       supermarket: z.number().min(0).max(5).optional(), doctor: z.number().min(0).max(5).optional(),
       vet: z.number().min(0).max(5).optional(), pharmacy: z.number().min(0).max(5).optional(),
       fuel: z.number().min(0).max(5).optional(),
+      motorway: z.number().min(0).max(5).optional(), motorwayNoise: z.number().min(0).max(5).optional(),
     }),
   }, tool(async (w) => (await api("PATCH", "/api/state", { weights: w })).weights));
 
@@ -112,7 +113,7 @@ export function createMcpServer() {
   }));
 
   server.registerTool("inspect_location", {
-    description: "Detailbewertung eines Orts (Adresse oder Koordinaten): Score, geschätzte Fahrzeiten zu Arbeit/Familie, ÖPNV-Linien, nächste Supermärkte, Ärzte, Tierärzte, Bahnhöfe, Tankstellen.",
+    description: "Detailbewertung eines Orts (Adresse oder Koordinaten): Score, geschätzte Fahrzeiten zu Arbeit/Familie, ÖPNV-Linien, Autobahn-Auffahrt und -Abstand, nächste Supermärkte, Ärzte, Tierärzte, Bahnhöfe, Tankstellen.",
     inputSchema: z.object({ address: z.string().optional(), lat: z.number().optional(), lon: z.number().optional() }),
   }, tool(async ({ address, lat, lon }) => {
     if ((lat == null || lon == null) && address) {
@@ -186,7 +187,7 @@ export function createMcpServer() {
   }));
 
   server.registerTool("reload_osm_data", {
-    description: "Lädt Supermärkte, Ärzte, Tierärzte, Tankstellen, Bahnhöfe und ÖPNV-Linien der Region neu aus OpenStreetMap.",
+    description: "Lädt Supermärkte, Ärzte, Tierärzte, Tankstellen, Bahnhöfe, ÖPNV-Linien und Autobahnen der Region neu aus OpenStreetMap.",
     inputSchema: z.object({}),
   }, tool(() => api("POST", "/api/region/reload")));
 

@@ -157,6 +157,7 @@ export const POI_CATEGORIES = {
   vet: { label: "Tierarzt", icon: "🐾", color: "#8e44ad", query: ['nwr["amenity"="veterinary"]'] },
   pharmacy: { label: "Apotheke", icon: "💊", color: "#27ae60", query: ['nwr["amenity"="pharmacy"]'] },
   hospital: { label: "Krankenhaus", icon: "🏥", color: "#c0392b", query: ['nwr["amenity"="hospital"]'] },
+  motorway_junction: { label: "Autobahn-Anschlussstelle", icon: "🛣️", color: "#2a6ebb", query: ['node["highway"="motorway_junction"]'] },
 };
 
 export function classifyPoi(tags = {}) {
@@ -169,6 +170,7 @@ export function classifyPoi(tags = {}) {
   if (tags.amenity === "doctors" || tags.healthcare === "doctor") return "doctor";
   if (tags.amenity === "pharmacy") return "pharmacy";
   if (tags.amenity === "hospital") return "hospital";
+  if (tags.highway === "motorway_junction") return "motorway_junction";
   return null;
 }
 
@@ -190,7 +192,9 @@ export function parsePois(json) {
       cat,
       lat: r5(lat),
       lon: r5(lon),
-      name: t.name || t.brand || t.operator || POI_CATEGORIES[cat].label,
+      name: cat === "motorway_junction"
+        ? `${t.name || "Anschlussstelle"}${t.ref ? ` (${t.ref})` : ""}`
+        : t.name || t.brand || t.operator || POI_CATEGORIES[cat].label,
       brand: t.brand,
       speciality: t["healthcare:speciality"],
       opening_hours: t.opening_hours,
@@ -210,4 +214,31 @@ ${parts.join("\n")}
 );
 out center tags;`;
   return parsePois(await overpass(q));
+}
+
+// ---------- Autobahnen ----------
+
+/**
+ * Autobahn-Abschnitte aus Overpass (ways mit out geom) → je Autobahnnummer zusammengefasst.
+ * Auffahrten/Abfahrten (motorway_link) werden nicht als Linie gezeigt.
+ */
+export function parseMotorways(json) {
+  const byRef = new Map();
+  for (const el of json.elements || []) {
+    if (el.type !== "way" || !el.geometry || el.tags?.highway !== "motorway") continue;
+    const ref = (el.tags.ref || "Autobahn").split(";")[0].trim();
+    let m = byRef.get(ref);
+    if (!m) byRef.set(ref, (m = { ref, name: el.tags.name || ref, ways: [] }));
+    const pts = el.geometry.filter(Boolean).map((g) => [r5(g.lat), r5(g.lon)]);
+    if (pts.length > 1) m.ways.push(pts);
+  }
+  return [...byRef.values()].sort((a, b) => a.ref.localeCompare(b.ref, "de", { numeric: true }));
+}
+
+export async function getMotorways(bbox) {
+  const b = bboxStr(bbox);
+  const q = `[out:json][timeout:180];
+way["highway"="motorway"](${b});
+out geom(${b});`;
+  return parseMotorways(await overpass(q));
 }

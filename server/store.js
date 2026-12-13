@@ -26,6 +26,8 @@ export const DEFAULT_STATE = {
     vet: 1,
     pharmacy: 1,
     fuel: 1,
+    motorway: 2, // Autobahn-Anbindung (nahe Auffahrt)
+    motorwayNoise: 2, // Abstand zur Autobahn (Lärm)
   },
   places: [
     // { id, kind: "work"|"family"|"other", name, address, lat, lon, weight: 1-5, mode: "transit"|"car"|"bike" }

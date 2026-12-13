@@ -103,6 +103,11 @@ export function createApp() {
     if (rd.status !== "ready") return res.status(503).json({ error: rd.error || "Daten werden geladen" });
     res.json(rd.rail);
   }));
+  app.get("/api/roads/motorways", wrap(async (req, res) => {
+    const rd = await loadRegionData();
+    if (rd.status !== "ready") return res.status(503).json({ error: rd.error || "Daten werden geladen" });
+    res.json(rd.motorways);
+  }));
   app.get("/api/transit/bus", wrap(async (req, res) => {
     const b = ["south", "west", "north", "east"].map((k) => Number(req.query[k]));
     if (b.some((x) => !Number.isFinite(x))) return res.status(400).json({ error: "bbox fehlt" });

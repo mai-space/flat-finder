@@ -27,6 +27,8 @@ const WEIGHT_LABELS = {
   vet: "🐾 Tierarzt",
   pharmacy: "💊 Apotheke",
   fuel: "⛽ Tankstelle",
+  motorway: "🛣️ Autobahn-Anbindung",
+  motorwayNoise: "🔇 Abstand zur Autobahn (Lärm)",
 };
 const PLACE_ICONS = { work: "💼", family: "👪", other: "📍" };
 const DEFAULT_POIS_ON = ["supermarket", "station", "doctor", "vet"];
@@ -38,6 +40,11 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
 }).addTo(map);
 const canvas = L.canvas({ padding: 0.3 });
+// Ebenen-Reihenfolge: Heatmap (350) < Autobahnen (380) < ÖPNV/POIs (overlayPane, 400)
+map.createPane("heat").style.zIndex = 350;
+map.createPane("roads").style.zIndex = 380;
+const heatCanvas = L.canvas({ padding: 0.3, pane: "heat" });
+const roadCanvas = L.canvas({ padding: 0.3, pane: "roads" });
 
 const layers = {
   region: L.layerGroup().addTo(map),
@@ -47,6 +54,7 @@ const layers = {
   places: L.layerGroup().addTo(map),
   listings: L.layerGroup().addTo(map),
   recs: L.layerGroup().addTo(map),
+  motorways: L.layerGroup().addTo(map),
 };
 let poiData = [];
 let railData = null;
@@ -97,6 +105,7 @@ async function waitForData() {
   if (m.data.status === "ready") {
     setStatus(`OSM-Daten: ${m.data.pois.toLocaleString("de-DE")} Orte, ${m.data.lines} Linien · ${state.listingCount} Wohnungen`);
     loadRail();
+    loadMotorways();
     loadPois();
     loadListings();
   } else if (m.data.status === "error") {
@@ -143,6 +152,7 @@ function buildToggles() {
   });
   $("#heat-refresh").addEventListener("click", () => { $("#heat-toggle").checked = true; layers.heat.addTo(map); loadHeat(); });
   $("#listing-toggle").addEventListener("change", (e) => (e.target.checked ? layers.listings.addTo(map) : map.removeLayer(layers.listings)));
+  $("#motorway-toggle").addEventListener("change", (e) => (e.target.checked ? layers.motorways.addTo(map) : map.removeLayer(layers.motorways)));
   $("#region-toggle").addEventListener("change", (e) => (e.target.checked ? layers.region.addTo(map) : map.removeLayer(layers.region)));
   map.on("moveend", () => { renderPois(); if (map.hasLayer(layers.transit.bus)) loadBus(); });
 }
@@ -184,6 +194,22 @@ function loadBus() {
   }, 600);
 }
 
+// ---------- Autobahnen ----------
+async function loadMotorways() {
+  try {
+    const mws = await api("GET", "/api/roads/motorways");
+    layers.motorways.clearLayers();
+    for (const m of mws) {
+      const tip = `🛣️ <b>${esc(m.ref)}</b>${m.name && m.name !== m.ref ? `<br>${esc(m.name)}` : ""}`;
+      // weißer Rand + blaue Füllung wie auf Autobahnschildern
+      L.polyline(m.ways, { color: "#fff", weight: 7, opacity: 0.9, renderer: roadCanvas, pane: "roads", interactive: false }).addTo(layers.motorways);
+      L.polyline(m.ways, { color: "#2a6ebb", weight: 4, opacity: 0.95, renderer: roadCanvas, pane: "roads" }).bindTooltip(tip, { sticky: true }).addTo(layers.motorways);
+    }
+  } catch (e) {
+    setStatus("Autobahnen: " + e.message, true);
+  }
+}
+
 // ---------- POIs ----------
 async function loadPois() {
   poiData = await api("GET", "/api/pois");
@@ -217,7 +243,7 @@ async function loadHeat() {
     layers.heat.clearLayers();
     for (const c of g.cells) {
       L.rectangle([[c.lat - g.dLat / 2, c.lon - g.dLon / 2], [c.lat + g.dLat / 2, c.lon + g.dLon / 2]], {
-        stroke: false, fillColor: scoreColor(c.score), fillOpacity: 0.45, renderer: canvas, interactive: false,
+        stroke: false, fillColor: scoreColor(c.score), fillOpacity: 0.45, renderer: heatCanvas, pane: "heat", interactive: false,
       }).addTo(layers.heat);
     }
     renderTopAreas(g.top);
@@ -255,6 +281,7 @@ function scorePopupHtml(s, title = "Standort-Bewertung") {
   const trips = [...s.commute, ...s.family].map((c) => `<tr><td>→ ${esc(c.name)}</td><td>~${c.minutes} min (${{ transit: "ÖPNV", car: "Auto", bike: "Rad" }[c.mode]})</td></tr>`).join("");
   return `<div class="popup"><h4>${esc(title)}: <span class="badge" style="background:${scoreColor(s.score)};color:#000">${s.score}</span></h4>
     <table>${trips}${parts}</table>
+    ${s.motorway ? `<div class="meta">🛣️ ${s.motorway.nearestAccess ? `Auffahrt ${esc(s.motorway.nearestAccess.name)}: ${(s.motorway.nearestAccess.distance / 1000).toFixed(1)} km` : "keine Auffahrt in der Nähe"}${s.motorway.nearestMotorway ? ` · ${esc(s.motorway.nearestMotorway.ref)} in ${s.motorway.nearestMotorway.distance} m` : ""}</div>` : ""}
     <div class="meta">ÖPNV: ${s.transit.railLines.slice(0, 12).map(esc).join(", ") || "keine Schiene im 800 m Umkreis"}${s.transit.busStops ? ` · ${s.transit.busStops} Bushalte` : ""}</div>
     <table>${near}</table><div class="meta">Fahrzeiten sind Schätzungen (Luftlinie).</div></div>`;
 }

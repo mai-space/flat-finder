@@ -8,9 +8,10 @@ Suchregion: Köln und Umgebung, äußere Grenze **Düsseldorf (Nord), Düren (We
 | Bereich | Was es macht |
 |---|---|
 | **ÖPNV-Karte** | S-Bahn, U-/Stadtbahn, Straßenbahn, Regionalbahn und Bus als farbige Linien (Originalfarben aus OpenStreetMap). Buslinien werden ab Zoom 13 für den Ausschnitt nachgeladen. |
+| **Autobahnen** | Autobahnen mit Nummer (A 1, A 3, A 4, A 57 …) und Anschlussstellen. Fließen zweifach in die Bewertung ein: Nähe zur nächsten Auffahrt und Abstand zur Fahrbahn (Lärm). |
 | **Orte von Interesse** | Supermärkte, Tankstellen, Bahnhöfe, Straßenbahn-/Bushalte, Ärzte, Tierärzte, Apotheken, Krankenhäuser. |
 | **Eigene Orte** | Arbeitsstätten und Familienangehörige per Adresse oder Rechtsklick auf die Karte, mit Verkehrsmittel (ÖPNV/Auto/Rad) und Wichtigkeit. |
-| **Wohnort-Score** | Heatmap 0–100 über die ganze Region aus Pendelzeit, Nähe zur Familie, ÖPNV-Anbindung, Bahnhof, Supermarkt, Ärzte, Tierarzt, Apotheke, Tankstelle – mit eigenen Gewichtungen. Klick auf die Karte zeigt die Details eines Punkts. |
+| **Wohnort-Score** | Heatmap 0–100 über die ganze Region aus Pendelzeit, Nähe zur Familie, ÖPNV-Anbindung, Autobahn-Anbindung, Abstand zur Autobahn, Bahnhof, Supermarkt, Ärzte, Tierarzt, Apotheke, Tankstelle – mit eigenen Gewichtungen. Klick auf die Karte zeigt die Details eines Punkts. |
 | **Wohnungen** | Abruf von Suchergebnissen von **ImmoScout24** und **Immowelt**, Warmmiete (aus dem Inserat oder geschätzt), Filter für Budget, Zimmer, Fläche, Energieeffizienzklasse. Jede Wohnung bekommt einen Lage-Score. |
 | **KI-Agent** | Claude wertet Profil, Raster, Umgebung und Wohnungen aus, markiert die besten Gebiete auf der Karte und begründet die Empfehlung. |
 | **MCP-Server** | Alles auch direkt aus Claude Desktop / Claude Code steuerbar. |
@@ -103,7 +104,9 @@ Beispiel-Prompt in Claude: *„Ich arbeite am Mediapark in Köln (4×/Woche, ÖP
 
 - **Einrichtungen:** volle Punkte bis zu einer „guten“ Distanz, linear abnehmend bis zu einer „schlechten“ (Supermarkt 300 m → 1,5 km, Ärzte 400 m → 2 km plus Anzahl Praxen im 1-km-Umkreis, Tierarzt 800 m → 5 km, Bahnhof 500 m → 2,5 km).
 - **ÖPNV-Anbindung:** Schienenlinien mit Halt im 800-m-Umkreis (S-Bahn > U-/Stadtbahn/Regio > Tram) plus Bushalte im 400-m-Umkreis.
-- **Pendelzeit:** Schätzung ohne externe Routing-API: Auto/Rad über Luftlinie × Umwegfaktor; ÖPNV als schnellere Variante aus Bus direkt oder Zubringer → Bahn → Fußweg. Volle Punkte bis 15 min (Familie: 10 min), 0 Punkte ab 60 min. Das ist eine Näherung – für die engere Auswahl lohnt der Blick in die DB-/KVB-App.
+- **Autobahn-Anbindung:** volle Punkte bis 2 km zur nächsten Auffahrt, 0 ab 10 km (Autobahnkreuze/-dreiecke zählen nicht als Auffahrt).
+- **Abstand zur Autobahn (Lärm):** 0 Punkte bis 150 m Abstand zur Fahrbahn, volle Punkte ab 600 m.
+- **Pendelzeit:** Schätzung ohne externe Routing-API: Auto als schnellere Variante aus Stadtverkehr oder nächste Auffahrt → Autobahn → Abfahrt; Rad über Luftlinie × Umwegfaktor; ÖPNV als schnellere Variante aus Bus direkt oder Zubringer → Bahn → Fußweg. Volle Punkte bis 15 min (Familie: 10 min), 0 Punkte ab 60 min. Das ist eine Näherung – für die engere Auswahl lohnt der Blick in die DB-/KVB-App.
 
 Die Region lässt sich in `server/config.js` (`DEFAULT_REGION.polygon`) anpassen; danach `data/state.json` löschen oder `region` dort ändern.
 
@@ -119,7 +122,7 @@ Aufbau:
 server/
   index.js        REST-API + statisches Frontend
   config.js       Konfiguration + Suchregion
-  overpass.js     OSM: ÖPNV-Linien und POIs
+  overpass.js     OSM: ÖPNV-Linien, Autobahnen und POIs
   geocode.js      Nominatim (Adresse ↔ Koordinate)
   regiondata.js   OSM-Daten der Region im Speicher
   scoring.js      Wohnort-Score

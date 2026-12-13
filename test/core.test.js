@@ -215,3 +215,43 @@ test("Scoring bevorzugt gut versorgte Lage nahe Arbeit", () => {
   assert.equal(top.length, 3);
   assert.ok(top[0].score >= top[1].score);
 });
+
+test("Autobahnen: Parsing, Anbindung, Lärm und Auto-Fahrzeit", async () => {
+  const { parseMotorways } = await import("../server/overpass.js");
+  const { carMinutes } = await import("../server/scoring.js");
+  // A 4 von Kerpen (West) nach Köln (Ost), plus Auffahrt-Rampe (wird ignoriert)
+  const mws = parseMotorways({ elements: [
+    { type: "way", id: 1, tags: { highway: "motorway", ref: "A 4" }, geometry: [{ lat: 50.88, lon: 6.65 }, { lat: 50.90, lon: 6.80 }] },
+    { type: "way", id: 2, tags: { highway: "motorway", ref: "A 4" }, geometry: [{ lat: 50.90, lon: 6.80 }, { lat: 50.92, lon: 6.93 }] },
+    { type: "way", id: 3, tags: { highway: "motorway_link" }, geometry: [{ lat: 50.9, lon: 6.8 }, { lat: 50.91, lon: 6.8 }] },
+    { type: "way", id: 4, tags: { highway: "motorway", ref: "A 1;A 61" }, geometry: [{ lat: 50.95, lon: 6.85 }, { lat: 51.0, lon: 6.85 }] },
+  ] });
+  assert.deepEqual(mws.map((m) => m.ref), ["A 1", "A 4"]);
+  assert.equal(mws.find((m) => m.ref === "A 4").ways.length, 2);
+
+  const pois = parsePois({ elements: [
+    { type: "node", id: 10, lat: 50.881, lon: 6.66, tags: { highway: "motorway_junction", name: "Kerpen", ref: "8" } },
+    { type: "node", id: 11, lat: 50.919, lon: 6.92, tags: { highway: "motorway_junction", name: "Köln-Lindenthal", ref: "12" } },
+    { type: "node", id: 12, lat: 50.90, lon: 6.80, tags: { highway: "motorway_junction", name: "Kreuz Köln-West", ref: "10" } },
+  ] });
+  assert.equal(pois.length, 3);
+  assert.equal(pois[0].name, "Kerpen (8)");
+  setRegionData(pois, { lines: [], stops: [] }, mws);
+
+  // direkt an der A 4 → Lärm-Score 0; 1 km entfernt → voll
+  const atMotorway = scorePoint(50.90, 6.801);
+  assert.equal(atMotorway.parts.motorwayNoise, 0);
+  assert.equal(atMotorway.motorway.nearestMotorway.ref, "A 4");
+  // Kreuz zählt nicht als Auffahrt
+  assert.notEqual(atMotorway.motorway.nearestAccess.name, "Kreuz Köln-West (10)");
+  const quiet = scorePoint(50.93, 6.92);
+  assert.equal(quiet.parts.motorwayNoise, 100);
+  assert.ok(quiet.parts.motorway > 80, "Auffahrt Köln-Lindenthal ist nah");
+
+  // Kerpen → Köln-Lindenthal (~20 km): über die Autobahn deutlich schneller als Stadtverkehr
+  const viaA4 = carMinutes(50.885, 6.665, 50.925, 6.925);
+  assert.ok(viaA4 >= 18 && viaA4 <= 35, `Kerpen→Köln: ${viaA4} min`);
+  setRegionData(pois.filter((p) => false), { lines: [], stops: [] }, []);
+  const noMotorway = carMinutes(50.885, 6.665, 50.925, 6.925);
+  assert.ok(noMotorway > viaA4 + 10, `ohne Autobahn: ${noMotorway} min`);
+});

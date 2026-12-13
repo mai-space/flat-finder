@@ -50,7 +50,7 @@ export function transitAt(lat, lon) {
 export function estimateTravel(lat, lon, place) {
   const d = distance(lat, lon, place.lat, place.lon) / 1000; // km
   const mode = place.mode || "transit";
-  if (mode === "car") return Math.round(5 + (d * 1.3) / 38 * 60);
+  if (mode === "car") return carMinutes(lat, lon, place.lat, place.lon);
   if (mode === "bike") return Math.round(2 + (d * 1.25) / 16 * 60);
   // ÖPNV: Variante A = nur Bus/Fußweg, Variante B = Zubringer zur Schiene + Bahnfahrt. Die schnellere zählt.
   const busOnly = 10 + (d * 1.3) / 17 * 60;
@@ -63,6 +63,23 @@ export function estimateTravel(lat, lon, place) {
   const railKm = distance(railA.lat, railA.lon, railB.lat, railB.lon) / 1000;
   const viaRail = access(railA.distance) + access(railB.distance) + 6 + (railKm * 1.2) / 42 * 60;
   return Math.round(Math.min(busOnly, viaRail));
+}
+
+/**
+ * Auto: schnellere Variante aus Stadtverkehr (~28 km/h) oder
+ * Anfahrt zur nächsten Auffahrt → Autobahn (~85 km/h) → Abfahrt → Ziel.
+ */
+export function carMinutes(lat, lon, lat2, lon2) {
+  const d = distance(lat, lon, lat2, lon2) / 1000;
+  const urban = 4 + (d * 1.35) / 28 * 60;
+  const idx = regionData().index.motorway_access;
+  const a = idx?.nearest(lat, lon, 15000);
+  const b = idx?.nearest(lat2, lon2, 15000);
+  if (!a || !b || a.id === b.id) return Math.round(urban);
+  const local = (m) => ((m / 1000) * 1.35) / 30 * 60;
+  const mwKm = distance(a.lat, a.lon, b.lat, b.lon) / 1000;
+  const viaMotorway = 4 + local(a.distance) + local(b.distance) + (mwKm * 1.15) / 85 * 60;
+  return Math.round(Math.min(urban, viaMotorway));
 }
 
 function commuteScore(lat, lon, places, kind, good, bad) {
@@ -101,6 +118,19 @@ export function scorePoint(lat, lon, opts = {}) {
   const transit = transitAt(lat, lon);
   parts.transit = transit.score;
 
+  // Autobahn: Anbindung (nächste Auffahrt) und Lärm (Abstand zur Fahrbahn)
+  let motorway = null;
+  if (idx.motorway_access?.size) {
+    const acc = idx.motorway_access.nearest(lat, lon, 20000);
+    parts.motorway = linear(acc?.distance, 2000, 10000);
+    motorway = { nearestAccess: acc ? { name: acc.name, distance: acc.distance } : null };
+  }
+  if (idx.motorway_line?.size) {
+    const line = idx.motorway_line.nearest(lat, lon, 2000);
+    parts.motorwayNoise = line ? linear(-line.distance, -600, -150) : 1; // ≤150 m = 0, ≥600 m = voll
+    motorway = { ...motorway, nearestMotorway: line ? { ref: line.ref, distance: line.distance } : null };
+  }
+
   const commute = commuteScore(lat, lon, places, "work", 15, 60);
   const family = commuteScore(lat, lon, places, "family", 10, 60);
   if (commute) parts.commute = commute.score;
@@ -121,6 +151,7 @@ export function scorePoint(lat, lon, opts = {}) {
     nearest,
     doctorsWithin1km: docCount,
     transit,
+    motorway,
     commute: commute?.details || [],
     family: family?.details || [],
   };
