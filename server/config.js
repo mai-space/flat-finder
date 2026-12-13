@@ -18,7 +18,9 @@ export const config = {
   port: Number(process.env.PORT || 3000),
   host: process.env.HOST || "127.0.0.1",
   dataDir: process.env.DATA_DIR || path.join(ROOT, "data"),
-  overpassUrl: process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter",
+  // mehrere Server kommasepariert möglich – fällt einer aus, wird der nächste versucht
+  overpassUrls: (process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter")
+    .split(",").map((s) => s.trim()).filter(Boolean),
   nominatimUrl: process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org",
   userAgent: process.env.HTTP_USER_AGENT || "flat-finder/1.0 (private, self-hosted)",
   cacheTtlDays: Number(process.env.CACHE_TTL_DAYS || 7),

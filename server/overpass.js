@@ -10,20 +10,27 @@ export async function overpass(query, { ttlMs } = {}) {
   if (cached) return cached;
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
-    await throttle("overpass", 1500);
-    const res = await fetchWithTimeout(
-      config.overpassUrl,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: "data=" + encodeURIComponent(query),
-      },
-      240000,
-    );
-    if (!res.ok) throw new Error(`Overpass HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const json = await res.json();
-    writeCache(key, json);
-    return json;
+    const errors = [];
+    for (const url of config.overpassUrls) {
+      try {
+        await throttle(url, 1500);
+        const res = await fetchWithTimeout(
+          url,
+          { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(query) },
+          240000,
+        );
+        const text = await res.text();
+        // Overpass meldet manche Fehler mit HTTP 200 als HTML ("runtime error")
+        if (!res.ok || !text.trimStart().startsWith("{")) throw new Error(`HTTP ${res.status}: ${text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 200)}`);
+        const json = JSON.parse(text);
+        writeCache(key, json);
+        return json;
+      } catch (e) {
+        errors.push(`${new URL(url).host}: ${e.cause?.code || e.message}`);
+        console.error(`Overpass ${url} fehlgeschlagen, versuche nächsten Server …`);
+      }
+    }
+    throw new Error("Kein Overpass-Server erreichbar – " + errors.join(" | "));
   })().finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
