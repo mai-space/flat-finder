@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flat Finder – Köln & Umgebung</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <aside id="sidebar">
+    <header>
+      <h1>🏠 Flat Finder</h1>
+      <div id="status" class="status">Lade…</div>
+    </header>
+    <nav id="tabs">
+      <button data-tab="layers" class="active">Karte</button>
+      <button data-tab="places">Orte</button>
+      <button data-tab="prefs">Anforderungen</button>
+      <button data-tab="listings">Wohnungen</button>
+      <button data-tab="agent">KI-Agent</button>
+    </nav>
+
+    <section id="tab-layers" class="tab active">
+      <h3>ÖPNV-Linien</h3>
+      <div id="transit-toggles" class="toggles"></div>
+      <p class="hint">Buslinien werden ab Zoomstufe 13 für den sichtbaren Ausschnitt geladen.</p>
+      <h3>Orte von Interesse</h3>
+      <div id="poi-toggles" class="toggles"></div>
+      <h3>Bewertung</h3>
+      <label class="toggle"><input type="checkbox" id="heat-toggle" /> Wohnort-Score als Heatmap</label>
+      <label class="toggle"><input type="checkbox" id="listing-toggle" checked /> Wohnungen anzeigen</label>
+      <label class="toggle"><input type="checkbox" id="region-toggle" checked /> Suchregion anzeigen</label>
+      <button id="heat-refresh" class="secondary">Heatmap neu berechnen</button>
+      <div id="top-areas"></div>
+      <p class="hint">Tipp: Klick auf die Karte zeigt die Bewertung dieses Punkts.</p>
+    </section>
+
+    <section id="tab-places" class="tab">
+      <h3>Wichtige Orte</h3>
+      <p class="hint">Arbeitsstätten und Familienangehörige – Fahrzeiten dorthin fließen in die Bewertung ein.</p>
+      <form id="place-form" class="card">
+        <div class="row">
+          <select name="kind">
+            <option value="work">💼 Arbeit</option>
+            <option value="family">👪 Familie</option>
+            <option value="other">📍 Sonstiges</option>
+          </select>
+          <input name="name" placeholder="Name (z.B. Büro, Eltern)" required />
+        </div>
+        <input name="address" placeholder="Adresse (z.B. Domkloster 4, Köln)" required />
+        <div class="row">
+          <label>Verkehrsmittel
+            <select name="mode">
+              <option value="transit">ÖPNV</option>
+              <option value="car">Auto</option>
+              <option value="bike">Fahrrad</option>
+            </select>
+          </label>
+          <label>Wichtigkeit
+            <input name="weight" type="number" min="1" max="5" value="3" />
+          </label>
+        </div>
+        <button type="submit">Hinzufügen</button>
+        <p class="hint">Oder: Rechtsklick auf die Karte → als Ort übernehmen.</p>
+      </form>
+      <ul id="place-list" class="list"></ul>
+    </section>
+
+    <section id="tab-prefs" class="tab">
+      <h3>Wohnungsanforderungen</h3>
+      <form id="filter-form" class="card grid2">
+        <label>max. Warmmiete (€)<input name="maxWarmRent" type="number" step="10" /></label>
+        <label>min. Fläche (m²)<input name="minArea" type="number" /></label>
+        <label>min. Zimmer<input name="minRooms" type="number" step="0.5" /></label>
+        <label>max. Zimmer<input name="maxRooms" type="number" step="0.5" /></label>
+        <label>Energieklasse mind.
+          <select name="maxEnergyClass"><option value="">egal</option></select>
+        </label>
+      </form>
+      <h3>Gewichtung der Lage (0 = egal, 5 = sehr wichtig)</h3>
+      <form id="weight-form" class="card"></form>
+      <button id="save-prefs">Speichern</button>
+    </section>
+
+    <section id="tab-listings" class="tab">
+      <h3>Wohnungen abrufen</h3>
+      <div class="card">
+        <p class="hint">Suche auf ImmoScout24 oder Immowelt mit deinen Filtern einstellen, URL der Ergebnisliste hier einfügen.</p>
+        <input id="crawl-url" placeholder="https://www.immobilienscout24.de/Suche/… oder https://www.immowelt.de/…" />
+        <div class="row">
+          <label>Seiten <input id="crawl-pages" type="number" min="1" max="10" value="3" /></label>
+          <button id="crawl-btn">Abrufen</button>
+          <button id="save-url-btn" class="secondary">URL merken</button>
+        </div>
+        <ul id="url-list" class="list small"></ul>
+        <button id="crawl-all-btn" class="secondary">Alle gemerkten URLs abrufen</button>
+        <details>
+          <summary>Blockiert? Seite manuell importieren</summary>
+          <p class="hint">Ergebnisseite im Browser öffnen → „Seite speichern unter…“ (HTML) → hier hochladen.</p>
+          <input id="import-file" type="file" accept=".html,.htm,.json,text/html" multiple />
+        </details>
+        <div class="row">
+          <button id="demo-btn" class="secondary">Demo-Wohnungen laden</button>
+          <button id="clear-demo-btn" class="secondary">Demo löschen</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Sortierung
+          <select id="listing-sort">
+            <option value="score">beste Lage</option>
+            <option value="value">Lage pro €</option>
+            <option value="price">günstigste</option>
+          </select>
+        </label>
+        <label class="toggle"><input type="checkbox" id="listing-all" /> Filter ignorieren</label>
+      </div>
+      <div id="listing-count" class="hint"></div>
+      <ul id="listing-list" class="list"></ul>
+    </section>
+
+    <section id="tab-agent" class="tab">
+      <h3>KI-Agent</h3>
+      <p class="hint">Claude analysiert Orte, Pendelzeiten, Infrastruktur und Wohnungen und markiert die besten Wohnorte auf der Karte.</p>
+      <textarea id="agent-msg" rows="4" placeholder="z.B.: Ich pendle 4x pro Woche ins Büro, habe einen Hund und möchte max. 1.200 € warm zahlen. Ruhige Lage wäre schön."></textarea>
+      <button id="agent-btn">Beste Wohnorte finden</button>
+      <div id="agent-log" class="log"></div>
+      <div id="agent-out" class="markdown"></div>
+    </section>
+  </aside>
+  <main id="map"></main>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

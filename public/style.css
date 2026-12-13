@@ -1,0 +1,53 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: #1d2330; }
+body { display: flex; }
+#sidebar { width: 400px; min-width: 320px; height: 100%; display: flex; flex-direction: column; border-right: 1px solid #d8dde6; background: #f7f8fa; }
+#map { flex: 1; height: 100%; }
+header { padding: 10px 14px 6px; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #5a6478; margin: 16px 0 6px; }
+.status { font-size: 12px; color: #5a6478; }
+.status.error { color: #b3261e; }
+#tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid #d8dde6; }
+#tabs button { flex: 1; background: none; border: none; padding: 8px 2px; cursor: pointer; color: #5a6478; border-bottom: 2px solid transparent; font-size: 13px; }
+#tabs button.active { color: #1d4ed8; border-bottom-color: #1d4ed8; font-weight: 600; }
+.tab { display: none; padding: 4px 14px 20px; overflow-y: auto; flex: 1; }
+.tab.active { display: block; }
+.card { background: #fff; border: 1px solid #e1e5ec; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.row > * { flex: 1; }
+label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #5a6478; }
+input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid #c9d0db; border-radius: 6px; background: #fff; width: 100%; }
+button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #fff; cursor: pointer; }
+button.secondary { background: #fff; color: #1d4ed8; }
+button:disabled { opacity: .5; cursor: wait; }
+.hint { font-size: 12px; color: #6b7487; margin: 4px 0; }
+.toggles { display: flex; flex-direction: column; gap: 3px; }
+.toggle { flex-direction: row; align-items: center; gap: 8px; color: #1d2330; font-size: 13px; cursor: pointer; }
+.toggle input { width: auto; }
+.swatch { display: inline-block; width: 22px; height: 5px; border-radius: 3px; }
+.list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.list li { background: #fff; border: 1px solid #e1e5ec; border-radius: 8px; padding: 8px 10px; }
+.list.small li { padding: 4px 8px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; word-break: break-all; }
+.list li.clickable { cursor: pointer; }
+.list li.clickable:hover { border-color: #1d4ed8; }
+.listing-title { font-weight: 600; }
+.meta { font-size: 12px; color: #5a6478; }
+.badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #fff; }
+.price { font-weight: 700; }
+.est { color: #a15c00; font-size: 11px; }
+.x { background: none; border: none; color: #b3261e; padding: 0 4px; cursor: pointer; }
+.log { font-size: 12px; color: #5a6478; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.markdown { line-height: 1.45; }
+.markdown h1, .markdown h2, .markdown h3 { text-transform: none; letter-spacing: 0; color: #1d2330; font-size: 15px; }
+.markdown ul { padding-left: 18px; }
+.legend { background: #fff; padding: 6px 8px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.25); font-size: 12px; }
+.legend .bar { width: 160px; height: 10px; background: linear-gradient(90deg, #d7191c, #fdae61, #ffffbf, #a6d96a, #1a9641); border-radius: 3px; }
+.rec-label { background: #1d4ed8; color: #fff; border-radius: 12px; padding: 2px 8px; font-weight: 700; white-space: nowrap; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.place-icon { font-size: 22px; text-shadow: 0 0 3px #fff; }
+.popup h4 { margin: 0 0 4px; }
+.popup table { border-collapse: collapse; font-size: 12px; }
+.popup td { padding: 1px 6px 1px 0; }
+.area-item { display: flex; justify-content: space-between; }
+@media (max-width: 800px) { body { flex-direction: column-reverse; } #sidebar { width: 100%; height: 55%; } #map { height: 45%; } }
